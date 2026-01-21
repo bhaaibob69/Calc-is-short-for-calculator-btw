@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shift Calculator</title>
+    <style>
+        :root { --primary: #2563eb; --bg: #f8fafc; --card: #ffffff; --text: #1e293b; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 20px; max-width: 420px; margin: 0 auto; background: var(--bg); color: var(--text); }
+        
+        .card { background: var(--card); padding: 24px; border-radius: 16px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        h2 { margin-top: 0; font-size: 1.25rem; text-align: center; margin-bottom: 20px; }
+        
+        .input-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 6px; font-weight: 600; font-size: 0.85rem; color: #64748b; }
+        input { width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 1rem; box-sizing: border-box; transition: border-color 0.2s; }
+        input:focus { outline: none; border-color: var(--primary); }
+
+        button { width: 100%; padding: 14px; margin-top: 10px; background: var(--primary); color: white; border: none; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer; transition: opacity 0.2s; }
+        button:active { opacity: 0.9; transform: scale(0.98); }
+
+        #results { margin-top: 25px; border-top: 1px solid #e2e8f0; padding-top: 20px; display: none; }
+        .stat-row { display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 0.95rem; }
+        .stat-val { font-weight: 700; }
+        
+        .projection-table { width: 100%; margin-top: 20px; border-collapse: collapse; font-size: 0.9rem; }
+        .projection-table th { text-align: left; padding: 8px; color: #64748b; font-size: 0.8rem; text-transform: uppercase; border-bottom: 2px solid #e2e8f0; }
+        .projection-table td { padding: 10px 8px; border-bottom: 1px solid #f1f5f9; }
+        .projection-table tr:last-child td { border-bottom: none; }
+        
+        .highlight-row { background-color: #eff6ff; color: var(--primary); font-weight: bold; }
+        .helper-text { font-size: 0.75rem; color: #94a3b8; text-align: center; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2>⏱️ Shift Tracker</h2>
+
+    <div class="input-group">
+        <label>Worked Hours (Previously)</label>
+        <input type="number" id="prevHours" placeholder="e.g. 15.5" step="0.01">
+    </div>
+
+    <div class="input-group">
+        <label>Clock In Time</label>
+        <input type="time" id="clockIn">
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+        <div class="input-group">
+            <label>Meal Start</label>
+            <input type="time" id="mealStart">
+        </div>
+        <div class="input-group">
+            <label>Meal End</label>
+            <input type="time" id="mealEnd">
+        </div>
+    </div>
+
+    <button onclick="calculate()">Calculate Status</button>
+
+    <div id="results"></div>
+    <div class="helper-text">Inputs are auto-saved for next time</div>
+</div>
+
+<script>
+    // Load saved data on startup
+    window.onload = function() {
+        if(localStorage.getItem('prevHours')) document.getElementById('prevHours').value = localStorage.getItem('prevHours');
+        if(localStorage.getItem('clockIn')) document.getElementById('clockIn').value = localStorage.getItem('clockIn');
+        if(localStorage.getItem('mealStart')) document.getElementById('mealStart').value = localStorage.getItem('mealStart');
+        if(localStorage.getItem('mealEnd')) document.getElementById('mealEnd').value = localStorage.getItem('mealEnd');
+    }
+
+    function calculate() {
+        const prevHoursInp = document.getElementById('prevHours');
+        const clockInInp = document.getElementById('clockIn');
+        const mealStartInp = document.getElementById('mealStart');
+        const mealEndInp = document.getElementById('mealEnd');
+
+        // Save to LocalStorage
+        localStorage.setItem('prevHours', prevHoursInp.value);
+        localStorage.setItem('clockIn', clockInInp.value);
+        localStorage.setItem('mealStart', mealStartInp.value);
+        localStorage.setItem('mealEnd', mealEndInp.value);
+
+        const prevHours = parseFloat(prevHoursInp.value) || 0;
+        
+        if (!clockInInp.value) { alert("Please enter a Clock In time."); return; }
+
+        function getMinutes(timeStr) {
+            if(!timeStr) return 0;
+            const [h, m] = timeStr.split(':').map(Number);
+            return h * 60 + m;
+        }
+
+        function formatTime(totalMins) {
+            let h = Math.floor(totalMins / 60);
+            let m = totalMins % 60;
+            const period = h >= 12 ? 'PM' : 'AM';
+            h = h > 24 ? h - 24 : h; // handle past midnight
+            const displayH = h > 12 ? h - 12 : (h === 0 || h === 24 ? 12 : h);
+            return `${displayH}:${m.toString().padStart(2, '0')} ${period}`;
+        }
+
+        const now = new Date();
+        const currentMins = now.getHours() * 60 + now.getMinutes();
+        const clockInMins = getMinutes(clockInInp.value);
+        
+        let mealDeduction = 0;
+        if (mealStartInp.value && mealEndInp.value) {
+            mealDeduction = getMinutes(mealEndInp.value) - getMinutes(mealStartInp.value);
+        }
+
+        let workedMinsToday = currentMins - clockInMins - mealDeduction;
+        if (workedMinsToday < 0) workedMinsToday = 0;
+
+        const totalHoursNow = prevHours + (workedMinsToday / 60);
+
+        let html = `
+            <div class="stat-row"><span>Current Time</span> <span class="stat-val">${formatTime(currentMins)}</span></div>
+            <div class="stat-row"><span>Hours Today</span> <span class="stat-val">${(workedMinsToday / 60).toFixed(2)} hrs</span></div>
+            <div class="stat-row" style="color:var(--primary)"><span>Total Accumulated</span> <span class="stat-val">${totalHoursNow.toFixed(2)} hrs</span></div>
+        `;
+
+        // 9:30 PM = 21:30 = 1290 minutes
+        const endTimeCap = 21 * 60 + 30; 
+        
+        html += `<h3 style="margin: 20px 0 10px 0; font-size:1rem;">Future Projection</h3>
+                 <table class="projection-table">
+                 <tr><th>At Time...</th><th>Shift Hrs</th><th>Total Hrs</th></tr>`;
+
+        // Start from next 30 min interval
+        let nextInterval = Math.ceil(currentMins / 30) * 30;
+        if (nextInterval <= currentMins) nextInterval += 30;
+
+        for (let time = nextInterval; time < endTimeCap; time += 60) {
+            let projectedShiftMins = time - clockInMins - mealDeduction;
+            let projectedTotal = prevHours + (projectedShiftMins / 60);
+            
+            html += `
+                <tr>
+                    <td>${formatTime(time)}</td>
+                    <td>${(projectedShiftMins / 60).toFixed(2)}</td>
+                    <td>${projectedTotal.toFixed(2)}</td>
+                </tr>
+            `;
+        }
+
+        // Final 9:30 PM Row
+        let finalShiftMins = endTimeCap - clockInMins - mealDeduction;
+        let finalTotal = prevHours + (finalShiftMins / 60);
+         html += `
+                <tr class="highlight-row">
+                    <td>${formatTime(endTimeCap)} (End)</td>
+                    <td>${(finalShiftMins / 60).toFixed(2)}</td>
+                    <td>${finalTotal.toFixed(2)}</td>
+                </tr>
+            `;
+
+        html += `</table>`;
+        const resultsDiv = document.getElementById('results');
+        resultsDiv.innerHTML = html;
+        resultsDiv.style.display = 'block';
+    }
+</script>
+
+</body>
+</html>
